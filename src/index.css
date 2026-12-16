@@ -31,7 +31,8 @@ h1, h2, p { margin: 0; }
 
 .brand-dots { display: inline-flex; gap: 4px; margin-left: 8px; vertical-align: middle; }
 .brand-dots i { width: 10px; height: 10px; border-radius: 5px; display: block; }
-.brand { font-size: 28px; font-weight: 800; color: var(--ink); letter-spacing: -0.5px; }
+.brand { font-family: Kalam, 'Comic Sans MS', cursive; font-size: 38px; font-weight: 400; color: #E5A142; line-height: 1; padding-top: 6px; }
+.brand .brand-dots { margin-left: 10px; vertical-align: 6px; }
 .title { font-size: 26px; font-weight: 750; line-height: 1.15; letter-spacing: -0.3px; }
 .title.small { font-size: 20px; }
 .topbar { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
