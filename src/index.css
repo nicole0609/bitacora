@@ -151,3 +151,11 @@ header.row { margin-bottom: 8px; }
 .loc-results button { width: 100%; text-align: left; border: 1px solid var(--line); background: var(--bg); border-radius: 10px; padding: 10px 12px; font-size: 14px; line-height: 1.35; }
 .loc-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .loc-actions .btn { border: 1px solid var(--line); }
+
+.route-card { background: #fff; border-radius: 18px; padding: 8px 4px 4px; background-image: radial-gradient(#EFE7DB 1px, transparent 1px); background-size: 18px 18px; }
+.route-card svg { display: block; font-family: Inter, sans-serif; }
+.route-stop { cursor: pointer; }
+.route-stop:focus-visible { outline: none; }
+.route-stop:focus-visible path { stroke-width: 3; }
+.map-switch { align-self: center; }
+.real-map { display: flex; flex-direction: column; gap: 8px; }

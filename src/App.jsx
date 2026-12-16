@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import * as db from './db.js'
 import MapView from './MapView.jsx'
+import RouteIllustration from './RouteIllustration.jsx'
 
 // ---------- Datos fijos ----------
 export const TYPES = {
@@ -290,6 +291,16 @@ function TripView({ id }) {
   return <TripBody trip={trip} stops={stops} load={load} id={id} />
 }
 
+function RealMap({ stops }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="real-map">
+      <button className="btn ghost" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? 'Ocultar mapa real' : 'Ver en el mapa real'}</button>
+      {open && <MapView stops={stops} types={TYPES} onOpen={(s) => go(`/parada/${s.id}`)} />}
+    </div>
+  )
+}
+
 // Arma el itinerario como texto y abre el menú de compartir del celular (WhatsApp, etc.).
 function tripText(trip, stops, nDays) {
   const lines = [`*${trip.title}*`]
@@ -363,8 +374,11 @@ function TripBody({ trip, stops, load, id }) {
           {trip.companions?.length > 0 && <span className="chip">Con {joinNames(trip.companions)}</span>}
           <span className="chip">{trip.visibility === 'publico' ? 'Público' : 'Privado'}</span>
         </div>
-        <Segmented value={view} onChange={changeView} options={[['itin', 'Itinerario'], ['map', 'Mapa']]} />
-        {view === 'map' && <MapView stops={stops} types={TYPES} onOpen={(s) => go(`/parada/${s.id}`)} />}
+        <Segmented value={view} onChange={changeView} options={[['itin', 'Itinerario'], ['map', 'Recorrido']]} />
+        {view === 'map' && <RouteIllustration stops={stops} types={TYPES} onOpen={(s) => go(`/parada/${s.id}`)} />}
+        {view === 'map' && stops.some((s) => s.lat != null) && (
+          <RealMap stops={stops} />
+        )}
         {view === 'itin' && days.map((n) => {
           const dayStops = stops.filter((s) => s.day === n)
           return (
