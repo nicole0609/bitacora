@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import * as db from './db.js'
+import MapView from './MapView.jsx'
 
 // ---------- Datos fijos ----------
 export const TYPES = {
@@ -327,6 +328,11 @@ async function shareTrip(trip, stops, nDays) {
 
 function TripBody({ trip, stops, load, id }) {
   const heroUrl = useBlobUrl(trip.coverBlob)
+  const [view, setView] = useState(() => sessionStorage.getItem('vista-' + id) || 'itin')
+  const changeView = (v) => {
+    sessionStorage.setItem('vista-' + id, v)
+    setView(v)
+  }
   const nDays = Math.max(datesDayCount(trip), trip.extraDays || 0, ...stops.map((s) => s.day))
   const days = Array.from({ length: nDays }, (_, i) => i + 1)
   const addDay = async () => {
@@ -357,7 +363,9 @@ function TripBody({ trip, stops, load, id }) {
           {trip.companions?.length > 0 && <span className="chip">Con {joinNames(trip.companions)}</span>}
           <span className="chip">{trip.visibility === 'publico' ? 'Público' : 'Privado'}</span>
         </div>
-        {days.map((n) => {
+        <Segmented value={view} onChange={changeView} options={[['itin', 'Itinerario'], ['map', 'Mapa']]} />
+        {view === 'map' && <MapView stops={stops} types={TYPES} onOpen={(s) => go(`/parada/${s.id}`)} />}
+        {view === 'itin' && days.map((n) => {
           const dayStops = stops.filter((s) => s.day === n)
           return (
             <section key={n} className="day">
@@ -372,7 +380,7 @@ function TripBody({ trip, stops, load, id }) {
             </section>
           )
         })}
-        <button className="btn ghost" onClick={addDay}>+ Agregar otro día</button>
+        {view === 'itin' && <button className="btn ghost" onClick={addDay}>+ Agregar otro día</button>}
       </div>
     </main>
   )
@@ -492,6 +500,7 @@ function StopForm({ id, tripId, day }) {
         {T === 'comida' && (
           <Field label="¿Qué pediste?" id="pedido"><input id="pedido" className="in" value={s.pedido || ''} onChange={set('pedido')} /></Field>
         )}
+        <LocationField stop={s} onChange={(loc) => setS({ ...s, ...loc })} />
         <Field label="Hora (opcional)" id="hora"><input id="hora" type="time" className="in" value={s.hora || ''} onChange={set('hora')} /></Field>
         <div>
           <span className="lbl">Fotos</span>
@@ -527,6 +536,75 @@ function StopForm({ id, tripId, day }) {
         {id && <button type="button" className="btn danger" onClick={remove}>Borrar parada</button>}
       </form>
     </main>
+  )
+}
+
+// Ubicación de una parada: buscarla por nombre (OpenStreetMap) o usar la ubicación actual del celular.
+function LocationField({ stop, onChange }) {
+  const [q, setQ] = useState('')
+  const [results, setResults] = useState(null)
+  const [msg, setMsg] = useState('')
+  const [dest, setDest] = useState('')
+  useEffect(() => {
+    if (stop.tripId) db.getTrip(stop.tripId).then((t) => setDest(t?.dest || ''))
+  }, [stop.tripId])
+  const search = async () => {
+    const query = (q || [stop.name, dest].filter(Boolean).join(', ')).trim()
+    if (!query) return setMsg('Escribí el nombre del lugar para buscarlo.')
+    if (!navigator.onLine) return setMsg('Sin conexión no se puede buscar. Probá "Estoy acá" o cargala después.')
+    setMsg('Buscando…')
+    try {
+      const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&accept-language=es&q=${encodeURIComponent(query)}`)
+      const data = await r.json()
+      setResults(data)
+      setMsg(data.length ? '' : 'No encontré ese lugar. Probá con otro nombre o agregando la ciudad.')
+    } catch {
+      setMsg('No se pudo buscar. Revisá la conexión.')
+    }
+  }
+  const here = () => {
+    if (!navigator.geolocation) return setMsg('Este celular no permite ubicar.')
+    setMsg('Ubicando…')
+    navigator.geolocation.getCurrentPosition(
+      (p) => {
+        onChange({ lat: p.coords.latitude, lng: p.coords.longitude, placeLabel: 'Ubicación marcada en el lugar' })
+        setMsg('')
+        setResults(null)
+      },
+      () => setMsg('No pude ubicarte. Revisá que Safari tenga permiso de ubicación.'),
+      { enableHighAccuracy: true, timeout: 15000 },
+    )
+  }
+  const pick = (r) => {
+    onChange({ lat: +r.lat, lng: +r.lon, placeLabel: r.display_name })
+    setResults(null)
+    setQ('')
+  }
+  const has = stop.lat != null && stop.lng != null
+  return (
+    <div>
+      <span className="lbl">Ubicación en el mapa</span>
+      <div className="loc-box">
+        {has && <p className="small">{stop.placeLabel || 'Ubicación guardada'}</p>}
+        <div className="row gap">
+          <label htmlFor="locq" className="sr">Buscar lugar</label>
+          <input id="locq" className="in" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), search())} placeholder={stop.name ? `Buscar "${stop.name}"` : 'Nombre del lugar'} />
+          <button type="button" className="btn dark" onClick={search}>Buscar</button>
+        </div>
+        <div className="loc-actions">
+          <button type="button" className="btn small" onClick={here}><Icon name="lugar" size={18} /> Estoy acá</button>
+          {has && <button type="button" className="btn small danger" onClick={() => onChange({ lat: null, lng: null, placeLabel: '' })}>Quitar ubicación</button>}
+        </div>
+        {msg && <p className="note" role="status">{msg}</p>}
+        {results?.length > 0 && (
+          <ul className="loc-results">
+            {results.map((r) => (
+              <li key={r.place_id}><button type="button" onClick={() => pick(r)}>{r.display_name}</button></li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
   )
 }
 
@@ -608,8 +686,8 @@ function StopView({ id }) {
           {s.tags.length > 0 && <div className="chips">{s.tags.map((g) => <span key={g} className="chip tag">{g}</span>)}</div>}
         </div>
       )}
-      {s.name && s.type !== 'traslado' && (
-        <a className="btn primary" href={`https://maps.apple.com/?q=${q}`} target="_blank" rel="noreferrer">Abrir en Mapas</a>
+      {(s.lat != null || (s.name && s.type !== 'traslado')) && (
+        <a className="btn primary" href={s.lat != null ? `https://maps.apple.com/?ll=${s.lat},${s.lng}&q=${encodeURIComponent(s.name || T.label)}` : `https://maps.apple.com/?q=${q}`} target="_blank" rel="noreferrer">Abrir en Mapas</a>
       )}
       {big && (
         <button className="lightbox" onClick={() => setBig(null)} aria-label="Cerrar foto">

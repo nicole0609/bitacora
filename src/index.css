@@ -138,3 +138,16 @@ header.row { margin-bottom: 8px; }
 .cover-pick-actions { display: flex; gap: 8px; }
 .cover-pick-actions .btn { border: 1px solid var(--line); cursor: pointer; }
 .cover-pick-actions .btn.danger { border-color: transparent; }
+
+.map { height: 340px; border-radius: 16px; overflow: hidden; z-index: 0; }
+.map-empty { background: #fff; border-radius: 14px; padding: 16px; color: var(--muted); line-height: 1.5; font-size: 15px; }
+.pin span { width: 30px; height: 30px; border-radius: 15px; border: 2px solid; display: flex; align-items: center; justify-content: center; font: 700 13px Inter, sans-serif; box-shadow: 0 1px 3px rgba(0,0,0,.2); box-sizing: border-box; }
+.map-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.map-list button { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 44px; border: 0; background: none; text-align: left; font-size: 15px; padding: 0 4px; }
+.map-list button span:nth-child(2) { flex: 1; }
+.map-num { width: 26px; height: 26px; border-radius: 13px; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 12px; flex: none; }
+.loc-box { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.loc-results { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.loc-results button { width: 100%; text-align: left; border: 1px solid var(--line); background: var(--bg); border-radius: 10px; padding: 10px 12px; font-size: 14px; line-height: 1.35; }
+.loc-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.loc-actions .btn { border: 1px solid var(--line); }
