@@ -54,6 +54,11 @@ function datesDayCount(t) {
   const a = parseDay(t.start), b = parseDay(t.end)
   return a && b && b >= a ? Math.round((b - a) / 864e5) + 1 : 1
 }
+// Ubicación del día: la que cargaste ese día o, si no, la del día anterior.
+export function dayPlace(trip, n) {
+  for (let k = n; k >= 1; k--) if (trip?.dayPlaces?.[k]) return trip.dayPlaces[k]
+  return ''
+}
 const stars = (r) => '★★★★★'.slice(0, r || 0) + '☆☆☆☆☆'.slice(0, 5 - (r || 0))
 function stopSubtitle(s) {
   const bits = []
@@ -291,6 +296,38 @@ function TripView({ id }) {
   return <TripBody trip={trip} stops={stops} load={load} id={id} />
 }
 
+// "¿Dónde estuviste?" de cada día. Si está vacío, hereda el del día anterior.
+function DayPlace({ trip, n, onSave }) {
+  const own = trip.dayPlaces?.[n] || ''
+  const shown = dayPlace(trip, n)
+  const inherited = !own && shown
+  const [editing, setEditing] = useState(false)
+  const [v, setV] = useState('')
+  const start = () => {
+    setV(own || shown)
+    setEditing(true)
+  }
+  const save = () => {
+    onSave(v.trim())
+    setEditing(false)
+  }
+  if (editing) {
+    return (
+      <div className="row gap">
+        <label htmlFor={'dp' + n} className="sr">Dónde estuviste el día {n}</label>
+        <input id={'dp' + n} className="in" autoFocus value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()} placeholder="Ej: Cafayate, Salta" />
+        <button className="btn dark" onClick={save}>Listo</button>
+      </div>
+    )
+  }
+  return (
+    <button className={'day-place' + (shown ? '' : ' empty')} onClick={start}>
+      <Icon name="lugar" size={16} />
+      {shown ? <span>{shown}{inherited && <span className="muted"> (igual que el día anterior)</span>}</span> : <span>¿Dónde estuviste?</span>}
+    </button>
+  )
+}
+
 function RealMap({ stops }) {
   const [open, setOpen] = useState(false)
   return (
@@ -310,7 +347,8 @@ function tripText(trip, stops, nDays) {
   for (let n = 1; n <= nDays; n++) {
     const dayStops = stops.filter((s) => s.day === n)
     if (!dayStops.length) continue
-    lines.push('', `*Día ${n}*${trip.start ? ` (${dayDate(trip, n)})` : ''}`)
+    const place = dayPlace(trip, n)
+    lines.push('', `*Día ${n}${place ? ` · ${place}` : ''}*${trip.start ? ` (${dayDate(trip, n)})` : ''}`)
     for (const s of dayStops) {
       const T = TYPES[s.type]
       const sub = stopSubtitle(s)
@@ -375,7 +413,7 @@ function TripBody({ trip, stops, load, id }) {
           <span className="chip">{trip.visibility === 'publico' ? 'Público' : 'Privado'}</span>
         </div>
         <Segmented value={view} onChange={changeView} options={[['itin', 'Itinerario'], ['map', 'Recorrido']]} />
-        {view === 'map' && <RouteIllustration stops={stops} types={TYPES} onOpen={(s) => go(`/parada/${s.id}`)} />}
+        {view === 'map' && <RouteIllustration stops={stops} types={TYPES} placeOf={(n) => dayPlace(trip, n)} onOpen={(s) => go(`/parada/${s.id}`)} />}
         {view === 'map' && stops.some((s) => s.lat != null) && (
           <RealMap stops={stops} />
         )}
@@ -387,6 +425,10 @@ function TripBody({ trip, stops, load, id }) {
                 Día {n}
                 {trip.start && <span className="muted"> · {dayDate(trip, n)}</span>}
               </h2>
+              <DayPlace trip={trip} n={n} onSave={async (v) => {
+                await db.saveTrip({ ...trip, dayPlaces: { ...(trip.dayPlaces || {}), [n]: v } })
+                load()
+              }} />
               {dayStops.map((s, i) => (
                 <StopRow key={s.id} stop={s} first={i === 0} last={i === dayStops.length - 1} onMove={(dir) => move(s, dir, dayStops)} />
               ))}
@@ -560,8 +602,8 @@ function LocationField({ stop, onChange }) {
   const [msg, setMsg] = useState('')
   const [dest, setDest] = useState('')
   useEffect(() => {
-    if (stop.tripId) db.getTrip(stop.tripId).then((t) => setDest(t?.dest || ''))
-  }, [stop.tripId])
+    if (stop.tripId) db.getTrip(stop.tripId).then((t) => setDest(dayPlace(t, stop.day) || t?.dest || ''))
+  }, [stop.tripId, stop.day])
   const search = async () => {
     const query = (q || [stop.name, dest].filter(Boolean).join(', ')).trim()
     if (!query) return setMsg('Escribí el nombre del lugar para buscarlo.')
@@ -602,7 +644,7 @@ function LocationField({ stop, onChange }) {
         {has && <p className="small">{stop.placeLabel || 'Ubicación guardada'}</p>}
         <div className="row gap">
           <label htmlFor="locq" className="sr">Buscar lugar</label>
-          <input id="locq" className="in" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), search())} placeholder={stop.name ? `Buscar "${stop.name}"` : 'Nombre del lugar'} />
+          <input id="locq" className="in" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), search())} placeholder={stop.name ? `Buscar "${[stop.name, dest].filter(Boolean).join(', ')}"` : 'Nombre del lugar'} />
           <button type="button" className="btn dark" onClick={search}>Buscar</button>
         </div>
         <div className="loc-actions">

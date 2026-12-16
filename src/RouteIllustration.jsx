@@ -8,7 +8,7 @@ const clip = (t, n = 22) => (t.length > n ? t.slice(0, n - 1).trimEnd() + '…' 
 
 const pinPath = 'M0 0 C-4 -9 -15 -16 -15 -29 A15 15 0 1 1 15 -29 C15 -16 4 -9 0 0Z'
 
-export default function RouteIllustration({ stops, types, onOpen }) {
+export default function RouteIllustration({ stops, types, onOpen, placeOf = () => '' }) {
   if (!stops.length) {
     return <p className="map-empty">Cuando cargues paradas, acá vas a ver el recorrido dibujado.</p>
   }
@@ -45,10 +45,13 @@ export default function RouteIllustration({ stops, types, onOpen }) {
           if (i > 0 && stops[i - 1].day === s.day) return null
           const cy = i === 0 ? 34 : y - 72
           const cx = W / 2
+          const place = clip((placeOf(s.day) || '').split(',')[0].trim(), 20)
+          const label = place ? `Día ${s.day} · ${place}` : `Día ${s.day}`
+          const w = Math.min(W - 24, 24 + label.length * 7)
           return (
             <g key={'d' + s.day}>
-              <rect x={cx - 30} y={cy - 12} width="60" height="24" rx="12" fill="#FBE7A1" stroke="#B0741E" strokeWidth="1.2" />
-              <text x={cx} y={cy + 4} textAnchor="middle" fontSize="11.5" fontWeight="700" fill="#5C4500">Día {s.day}</text>
+              <rect x={cx - w / 2} y={cy - 12} width={w} height="24" rx="12" fill="#FBE7A1" stroke="#B0741E" strokeWidth="1.2" />
+              <text x={cx} y={cy + 4} textAnchor="middle" fontSize="11.5" fontWeight="700" fill="#5C4500">{label}</text>
             </g>
           )
         })}
