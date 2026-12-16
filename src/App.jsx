@@ -3,15 +3,18 @@ import * as db from './db.js'
 
 // ---------- Datos fijos ----------
 export const TYPES = {
-  lugar: { label: 'Lugar', tint: '#E2F0EC', ink: '#0A4F42' },
-  traslado: { label: 'Traslado', tint: '#E3ECF7', ink: '#1E4A7A' },
-  aloja: { label: 'Alojamiento', tint: '#EFE7F6', ink: '#5B2E86' },
-  comida: { label: 'Comida', tint: '#FBE9DF', ink: '#9A3412' },
+  lugar: { label: 'Lugar', tint: '#D3EDD8', ink: '#22553A' },
+  traslado: { label: 'Traslado', tint: '#D6E6F5', ink: '#1F3B57' },
+  aloja: { label: 'Alojamiento', tint: '#FADDE1', ink: '#7A2E3E' },
+  comida: { label: 'Comida', tint: '#FCE3C3', ink: '#7A4A0C' },
 }
 const TAGS = ['Imperdible', 'Tip', 'Volvería', 'Evitar']
 const MEDIOS = ['Avión', 'Micro', 'Tren', 'Auto', 'Barco', 'Bici', 'A pie', 'Otro']
 const ALOJAS = ['Hotel', 'Hostel', 'Departamento', 'Cabaña', 'Camping', 'Casa de alguien', 'Otro']
-const COLORS = ['#2F5D50', '#3F6E8C', '#7A2E3A', '#A1461F', '#5B4B8A', '#4A5A3A']
+const COLORS = ['#F8C98A', '#FBE7A1', '#F6C1C7', '#A9CBEA', '#A8D8B0']
+// Viajes creados con los colores anteriores se muestran con su equivalente pastel.
+const OLD = { '#2F5D50': '#A8D8B0', '#3F6E8C': '#A9CBEA', '#7A2E3A': '#F6C1C7', '#A1461F': '#F8C98A', '#5B4B8A': '#A9CBEA', '#4A5A3A': '#A8D8B0' }
+const coverColor = (c) => OLD[c] || c || COLORS[3]
 
 // ---------- Rutas (con # para que funcione en cualquier hosting) ----------
 function useRoute() {
@@ -118,7 +121,12 @@ function Home() {
   return (
     <main className="page">
       <header className="row between">
-        <h1 className="brand">Bitácora</h1>
+        <h1 className="brand">
+          Bitácora
+          <span className="brand-dots" aria-hidden="true">
+            {COLORS.map((c) => <i key={c} style={{ background: c }} />)}
+          </span>
+        </h1>
         <button className="btn primary small" onClick={() => go('/viaje/nuevo')}>
           <Icon name="plus" size={18} /> Nuevo viaje
         </button>
@@ -153,7 +161,7 @@ function TripCard({ trip }) {
   const url = useBlobUrl(info.photo?.blob)
   return (
     <button className="card trip-card" onClick={() => go(`/viaje/${trip.id}`)}>
-      <div className="cover" style={{ background: trip.color, backgroundImage: url ? `url(${url})` : undefined }}>
+      <div className={'cover' + (url ? '' : ' no-photo')} style={{ background: coverColor(trip.color), backgroundImage: url ? `url(${url})` : undefined }}>
         <span className="cover-title">{trip.title}</span>
         {trip.dest && <span className="cover-sub">{trip.dest}</span>}
       </div>
@@ -170,7 +178,7 @@ const joinNames = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') 
 
 // ---------- Crear / editar viaje ----------
 function TripForm({ id }) {
-  const [t, setT] = useState(id ? null : { title: '', dest: '', start: '', end: '', companions: [], visibility: 'privado', color: COLORS[0] })
+  const [t, setT] = useState(id ? null : { title: '', dest: '', start: '', end: '', companions: [], visibility: 'privado', color: COLORS[Math.floor(Math.random() * COLORS.length)] })
   const [name, setName] = useState('')
   useEffect(() => {
     if (id) db.getTrip(id).then(setT)
@@ -235,7 +243,7 @@ function TripForm({ id }) {
           <span className="lbl">Color de portada</span>
           <div className="row gap">
             {COLORS.map((c) => (
-              <button type="button" key={c} className={'swatch' + (t.color === c ? ' on' : '')} style={{ background: c }} onClick={() => setT({ ...t, color: c })} aria-label={`Color ${c}`} aria-pressed={t.color === c} />
+              <button type="button" key={c} className={'swatch' + (coverColor(t.color) === c ? ' on' : '')} style={{ background: c }} onClick={() => setT({ ...t, color: c })} aria-label={`Color ${c}`} aria-pressed={coverColor(t.color) === c} />
             ))}
           </div>
         </div>
@@ -271,7 +279,7 @@ function TripView({ id }) {
   }
   return (
     <main>
-      <div className="hero" style={{ background: trip.color }}>
+      <div className="hero" style={{ background: coverColor(trip.color) }}>
         <div className="row between">
           <button className="round" onClick={() => go('/')} aria-label="Volver al inicio"><Icon name="back" /></button>
           <button className="round" onClick={() => go(`/viaje/${id}/editar`)} aria-label="Editar viaje"><Icon name="edit" /></button>
