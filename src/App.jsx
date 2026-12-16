@@ -289,6 +289,42 @@ function TripView({ id }) {
   return <TripBody trip={trip} stops={stops} load={load} id={id} />
 }
 
+// Arma el itinerario como texto y abre el menú de compartir del celular (WhatsApp, etc.).
+function tripText(trip, stops, nDays) {
+  const lines = [`*${trip.title}*`]
+  const head = [trip.dest, tripDates(trip)].filter(Boolean).join(' · ')
+  if (head) lines.push(head)
+  if (trip.companions?.length) lines.push(`Con ${joinNames(trip.companions)}`)
+  for (let n = 1; n <= nDays; n++) {
+    const dayStops = stops.filter((s) => s.day === n)
+    if (!dayStops.length) continue
+    lines.push('', `*Día ${n}*${trip.start ? ` (${dayDate(trip, n)})` : ''}`)
+    for (const s of dayStops) {
+      const T = TYPES[s.type]
+      const sub = stopSubtitle(s)
+      let line = `• ${T.label}: ${s.name || T.label}${sub ? ` (${sub})` : ''}`
+      if (s.rating) line += ` ${stars(s.rating)}`
+      lines.push(line)
+      if (s.tags?.length) lines.push(`  ${s.tags.join(', ')}`)
+      if (s.note) lines.push(`  "${s.note.trim()}"`)
+    }
+  }
+  lines.push('', 'Armado con Bitácora')
+  return lines.join('\n')
+}
+async function shareTrip(trip, stops, nDays) {
+  const text = tripText(trip, stops, nDays)
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: trip.title, text })
+      return
+    } catch (e) {
+      if (e.name === 'AbortError') return
+    }
+  }
+  window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank')
+}
+
 function TripBody({ trip, stops, load, id }) {
   const heroUrl = useBlobUrl(trip.coverBlob)
   const nDays = Math.max(datesDayCount(trip), trip.extraDays || 0, ...stops.map((s) => s.day))
@@ -306,7 +342,10 @@ function TripBody({ trip, stops, load, id }) {
       <div className={'hero' + (heroUrl ? ' with-photo' : '')} style={{ backgroundColor: coverColor(trip.color), backgroundImage: heroUrl ? `url(${heroUrl})` : undefined }}>
         <div className="row between">
           <button className="round" onClick={() => go('/')} aria-label="Volver al inicio"><Icon name="back" /></button>
-          <button className="round" onClick={() => go(`/viaje/${id}/editar`)} aria-label="Editar viaje"><Icon name="edit" /></button>
+          <span className="row gap">
+            <button className="round" onClick={() => shareTrip(trip, stops, nDays)} aria-label="Compartir viaje"><Icon name="share" /></button>
+            <button className="round" onClick={() => go(`/viaje/${id}/editar`)} aria-label="Editar viaje"><Icon name="edit" /></button>
+          </span>
         </div>
         <div>
           <h1 className="hero-title">{trip.title}</h1>
