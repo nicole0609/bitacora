@@ -160,5 +160,9 @@ header.row { margin-bottom: 8px; }
 .map-switch { align-self: center; }
 .real-map { display: flex; flex-direction: column; gap: 8px; }
 .day-place { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border-radius: 18px; border: 1px solid #E8C98C; background: #FDF3DA; color: #5C4500; font-size: 14px; font-weight: 600; text-align: left; }
-.day-place.empty { background: transparent; border-style: dashed; border-color: #CDBB9A; color: var(--muted); font-weight: 500; }
+.day-place.unset { background: transparent; border-style: dashed; border-color: #CDBB9A; color: var(--muted); font-weight: 500; }
 .day-place .muted { font-weight: 400; font-size: 12px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.stays { display: flex; flex-direction: column; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.sleep-line { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; border: 0; background: none; padding: 0; font-size: 13px; color: #7A2E3E; }
+.sleep-line strong { font-weight: 600; }

@@ -59,6 +59,9 @@ export function dayPlace(trip, n) {
   for (let k = n; k >= 1; k--) if (trip?.dayPlaces?.[k]) return trip.dayPlaces[k]
   return ''
 }
+const isStay = (s) => s.type === 'aloja'
+const stayLast = (s) => s.day + Math.max(1, +s.noches || 1) - 1
+const stayRange = (s) => (stayLast(s) > s.day ? `Día ${s.day} al ${stayLast(s)}` : `Día ${s.day}`)
 const stars = (r) => '★★★★★'.slice(0, r || 0) + '☆☆☆☆☆'.slice(0, 5 - (r || 0))
 function stopSubtitle(s) {
   const bits = []
@@ -110,7 +113,7 @@ export default function App() {
   let m
   if ((m = path.match(/^\/viaje\/nuevo$/))) return <TripForm />
   if ((m = path.match(/^\/viaje\/([^/]+)\/editar$/))) return <TripForm id={m[1]} />
-  if ((m = path.match(/^\/viaje\/([^/]+)\/parada\/nueva$/))) return <StopForm tripId={m[1]} day={+query.get('dia') || 1} />
+  if ((m = path.match(/^\/viaje\/([^/]+)\/parada\/nueva$/))) return <StopForm tripId={m[1]} day={+query.get('dia') || 1} tipo={query.get('tipo')} />
   if ((m = path.match(/^\/viaje\/([^/]+)$/))) return <TripView id={m[1]} />
   if ((m = path.match(/^\/parada\/([^/]+)\/editar$/))) return <StopForm id={m[1]} />
   if ((m = path.match(/^\/parada\/([^/]+)$/))) return <StopView id={m[1]} />
@@ -321,7 +324,7 @@ function DayPlace({ trip, n, onSave }) {
     )
   }
   return (
-    <button className={'day-place' + (shown ? '' : ' empty')} onClick={start}>
+    <button className={'day-place' + (shown ? '' : ' unset')} onClick={start}>
       <Icon name="lugar" size={16} />
       {shown ? <span>{shown}{inherited && <span className="muted"> (igual que el día anterior)</span>}</span> : <span>¿Dónde estuviste?</span>}
     </button>
@@ -344,8 +347,16 @@ function tripText(trip, stops, nDays) {
   const head = [trip.dest, tripDates(trip)].filter(Boolean).join(' · ')
   if (head) lines.push(head)
   if (trip.companions?.length) lines.push(`Con ${joinNames(trip.companions)}`)
+  const stays = stops.filter(isStay)
+  if (stays.length) {
+    lines.push('', '*Alojamientos*')
+    for (const x of stays) {
+      lines.push(`• ${x.name || 'Alojamiento'} (${[x.alojaTipo, stayRange(x)].filter(Boolean).join(' · ')})${x.rating ? ' ' + stars(x.rating) : ''}`)
+      if (x.note) lines.push(`  "${x.note.trim()}"`)
+    }
+  }
   for (let n = 1; n <= nDays; n++) {
-    const dayStops = stops.filter((s) => s.day === n)
+    const dayStops = stops.filter((s) => s.day === n && !isStay(s))
     if (!dayStops.length) continue
     const place = dayPlace(trip, n)
     lines.push('', `*Día ${n}${place ? ` · ${place}` : ''}*${trip.start ? ` (${dayDate(trip, n)})` : ''}`)
@@ -382,7 +393,9 @@ function TripBody({ trip, stops, load, id }) {
     sessionStorage.setItem('vista-' + id, v)
     setView(v)
   }
-  const nDays = Math.max(datesDayCount(trip), trip.extraDays || 0, ...stops.map((s) => s.day))
+  const stays = stops.filter(isStay)
+  const dayItems = stops.filter((s) => !isStay(s))
+  const nDays = Math.max(datesDayCount(trip), trip.extraDays || 0, ...dayItems.map((s) => s.day), ...stays.map(stayLast))
   const days = Array.from({ length: nDays }, (_, i) => i + 1)
   const addDay = async () => {
     await db.saveTrip({ ...trip, extraDays: nDays + 1 })
@@ -413,12 +426,20 @@ function TripBody({ trip, stops, load, id }) {
           <span className="chip">{trip.visibility === 'publico' ? 'Público' : 'Privado'}</span>
         </div>
         <Segmented value={view} onChange={changeView} options={[['itin', 'Itinerario'], ['map', 'Recorrido']]} />
-        {view === 'map' && <RouteIllustration stops={stops} types={TYPES} placeOf={(n) => dayPlace(trip, n)} onOpen={(s) => go(`/parada/${s.id}`)} />}
+        {view === 'map' && <RouteIllustration stops={dayItems} types={TYPES} placeOf={(n) => dayPlace(trip, n)} onOpen={(s) => go(`/parada/${s.id}`)} />}
         {view === 'map' && stops.some((s) => s.lat != null) && (
           <RealMap stops={stops} />
         )}
+        {view === 'itin' && (
+          <section className="stays">
+            <h2 className="day-title">Alojamientos</h2>
+            {stays.map((x) => <StopRow key={x.id} stop={x} first last noReorder />)}
+            <button className="btn dashed" onClick={() => go(`/viaje/${id}/parada/nueva?dia=1&tipo=aloja`)}>+ Agregar alojamiento</button>
+          </section>
+        )}
         {view === 'itin' && days.map((n) => {
-          const dayStops = stops.filter((s) => s.day === n)
+          const dayStops = dayItems.filter((s) => s.day === n)
+          const sleeps = stays.filter((x) => x.day <= n && n <= stayLast(x))
           return (
             <section key={n} className="day">
               <h2 className="day-title">
@@ -429,6 +450,11 @@ function TripBody({ trip, stops, load, id }) {
                 await db.saveTrip({ ...trip, dayPlaces: { ...(trip.dayPlaces || {}), [n]: v } })
                 load()
               }} />
+              {sleeps.map((x) => (
+                <button key={x.id} className="sleep-line" onClick={() => go(`/parada/${x.id}`)}>
+                  <Icon name="aloja" size={16} /> Dormí en <strong>{x.name || 'el alojamiento'}</strong>
+                </button>
+              ))}
               {dayStops.map((s, i) => (
                 <StopRow key={s.id} stop={s} first={i === 0} last={i === dayStops.length - 1} onMove={(dir) => move(s, dir, dayStops)} />
               ))}
@@ -442,7 +468,7 @@ function TripBody({ trip, stops, load, id }) {
   )
 }
 
-function StopRow({ stop, first, last, onMove }) {
+function StopRow({ stop, first, last, onMove, noReorder }) {
   const [photo, setPhoto] = useState(null)
   useEffect(() => {
     db.listPhotos(stop.id).then((p) => setPhoto(p[0] || null))
@@ -456,22 +482,22 @@ function StopRow({ stop, first, last, onMove }) {
         <span className="type-ic" style={{ background: T.tint, color: T.ink }}><Icon name={stop.type} /></span>
         <span className="stop-text">
           <span className="stop-name">{stop.name || T.label}</span>
-          <span className="muted small">{[T.label, sub].filter(Boolean).join(' · ')}</span>
+          <span className="muted small">{[isStay(stop) ? stayRange(stop) : T.label, sub].filter(Boolean).join(' · ')}</span>
           {stop.rating > 0 && <span className="stars small">{stars(stop.rating)}</span>}
         </span>
         {url && <img className="thumb" src={url} alt="" />}
       </button>
-      <span className="reorder">
+      {!noReorder && <span className="reorder">
         <button className="mini" disabled={first} onClick={() => onMove(-1)} aria-label="Subir"><Icon name="up" size={18} /></button>
         <button className="mini" disabled={last} onClick={() => onMove(1)} aria-label="Bajar"><Icon name="down" size={18} /></button>
-      </span>
+      </span>}
     </div>
   )
 }
 
 // ---------- Crear / editar parada ----------
-function StopForm({ id, tripId, day }) {
-  const [s, setS] = useState(id ? null : { type: 'lugar', name: '', hora: '', note: '', rating: 0, tags: [], tripId, day })
+function StopForm({ id, tripId, day, tipo }) {
+  const [s, setS] = useState(id ? null : { type: tipo === 'aloja' ? 'aloja' : 'lugar', noches: tipo === 'aloja' ? '1' : undefined, name: '', hora: '', note: '', rating: 0, tags: [], tripId, day })
   const [photos, setPhotos] = useState([]) // guardadas
   const [pending, setPending] = useState([]) // nuevas, sin guardar
   const [removed, setRemoved] = useState([])
@@ -511,19 +537,19 @@ function StopForm({ id, tripId, day }) {
   const T = s.type
   return (
     <main className="page">
-      <TopBar title={id ? 'Editar parada' : `Nueva parada · Día ${s.day}`} />
+      <TopBar title={isStay(s) ? (id ? 'Editar alojamiento' : 'Nuevo alojamiento') : id ? 'Editar parada' : `Nueva parada · Día ${s.day}`} />
       <form className="stack" onSubmit={save}>
-        <div>
+        {!isStay(s) && <div>
           <span className="lbl">Tipo</span>
-          <div className="grid4">
-            {Object.entries(TYPES).map(([k, v]) => (
+          <div className="grid3">
+            {Object.entries(TYPES).filter(([k]) => k !== 'aloja').map(([k, v]) => (
               <button type="button" key={k} className={'type-btn' + (T === k ? ' on' : '')} style={T === k ? { background: v.tint, color: v.ink, borderColor: v.ink } : undefined} onClick={() => setS({ ...s, type: k })} aria-pressed={T === k}>
                 <Icon name={k} />
                 <span>{v.label}</span>
               </button>
             ))}
           </div>
-        </div>
+        </div>}
         <Field label={{ lugar: '¿Qué lugar?', traslado: 'Nombre del trayecto (opcional)', aloja: '¿Dónde te quedaste?', comida: '¿Dónde comiste?' }[T]} id="name">
           <input id="name" className="in" value={s.name} onChange={set('name')} placeholder={{ lugar: 'Ej: Cerro Campanario', traslado: 'Ej: Vuelo a Bariloche', aloja: 'Ej: Cabaña en el lago', comida: 'Ej: Cervecería del centro' }[T]} />
         </Field>
@@ -543,7 +569,8 @@ function StopForm({ id, tripId, day }) {
           </>
         )}
         {T === 'aloja' && (
-          <div className="grid2">
+          <div className="grid3">
+            <Field label="Desde el día" id="desdedia"><input id="desdedia" type="number" min="1" inputMode="numeric" className="in" value={s.day} onChange={(e) => setS({ ...s, day: Math.max(1, +e.target.value || 1) })} /></Field>
             <Field label="Tipo" id="atipo">
               <select id="atipo" className="in" value={s.alojaTipo || ''} onChange={set('alojaTipo')}>
                 <option value="">Elegí uno</option>
@@ -557,7 +584,7 @@ function StopForm({ id, tripId, day }) {
           <Field label="¿Qué pediste?" id="pedido"><input id="pedido" className="in" value={s.pedido || ''} onChange={set('pedido')} /></Field>
         )}
         <LocationField stop={s} onChange={(loc) => setS({ ...s, ...loc })} />
-        <Field label="Hora (opcional)" id="hora"><input id="hora" type="time" className="in" value={s.hora || ''} onChange={set('hora')} /></Field>
+        {!isStay(s) && <Field label="Hora (opcional)" id="hora"><input id="hora" type="time" className="in" value={s.hora || ''} onChange={set('hora')} /></Field>}
         <div>
           <span className="lbl">Fotos</span>
           <div className="photo-grid">
@@ -588,8 +615,8 @@ function StopForm({ id, tripId, day }) {
             <button type="button" key={g} className={'chip' + (s.tags.includes(g) ? ' on' : '')} onClick={() => toggleTag(g)} aria-pressed={s.tags.includes(g)}>{g}</button>
           ))}
         </div>
-        <button className="btn primary big" type="submit" disabled={saving}>{saving ? 'Guardando…' : 'Guardar parada'}</button>
-        {id && <button type="button" className="btn danger" onClick={remove}>Borrar parada</button>}
+        <button className="btn primary big" type="submit" disabled={saving}>{saving ? 'Guardando…' : isStay(s) ? 'Guardar alojamiento' : 'Guardar parada'}</button>
+        {id && <button type="button" className="btn danger" onClick={remove}>{isStay(s) ? 'Borrar alojamiento' : 'Borrar parada'}</button>}
       </form>
     </main>
   )
@@ -720,9 +747,9 @@ function StopView({ id }) {
     <main className="page stack">
       <div className="row between">
         <button className="link-back" onClick={() => go(`/viaje/${trip.id}`)}><Icon name="back" /> {trip.title}</button>
-        <button className="round light" onClick={() => go(`/parada/${id}/editar`)} aria-label="Editar parada"><Icon name="edit" /></button>
+        <button className="round light" onClick={() => go(`/parada/${id}/editar`)} aria-label={isStay(s) ? 'Editar alojamiento' : 'Editar parada'}><Icon name="edit" /></button>
       </div>
-      <span className="chip self-start" style={{ background: T.tint, color: T.ink }}>{T.label} · Día {s.day}</span>
+      <span className="chip self-start" style={{ background: T.tint, color: T.ink }}>{T.label} · {isStay(s) ? stayRange(s) : `Día ${s.day}`}</span>
       <div>
         <h1 className="title">{s.name || T.label}</h1>
         {stopSubtitle(s) && <p className="muted">{stopSubtitle(s)}</p>}
