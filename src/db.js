@@ -90,7 +90,7 @@ export async function addPhoto(stopId, file) {
   await (await dbPromise).put('photos', p)
   return p
 }
-async function shrink(file, max = 1600) {
+export async function shrink(file, max = 1600) {
   try {
     const bmp = await createImageBitmap(file)
     const k = Math.min(1, max / Math.max(bmp.width, bmp.height))

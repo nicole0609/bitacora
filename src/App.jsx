@@ -173,10 +173,10 @@ function TripCard({ trip }) {
       setInfo({ count: stops.length, photo: await db.firstPhoto(stops.map((s) => s.id)) })
     })
   }, [trip.id])
-  const url = useBlobUrl(info.photo?.blob)
+  const url = useBlobUrl(trip.coverBlob || info.photo?.blob)
   return (
     <button className="card trip-card" onClick={() => go(`/viaje/${trip.id}`)}>
-      <div className={'cover' + (url ? '' : ' no-photo')} style={{ background: coverColor(trip.color), backgroundImage: url ? `url(${url})` : undefined }}>
+      <div className={'cover' + (url ? '' : ' no-photo')} style={{ backgroundColor: coverColor(trip.color), backgroundImage: url ? `url(${url})` : undefined }}>
         <span className="cover-title">{trip.title}</span>
         {trip.dest && <span className="cover-sub">{trip.dest}</span>}
       </div>
@@ -255,7 +255,11 @@ function TripForm({ id }) {
           <p className="note">Por ahora todo queda solo en tu celular; esto se aplica cuando se pueda compartir.</p>
         </div>
         <div>
-          <span className="lbl">Color de portada</span>
+          <span className="lbl">Foto de portada</span>
+          <CoverPicker blob={t.coverBlob} onChange={(b) => setT({ ...t, coverBlob: b })} />
+        </div>
+        <div>
+          <span className="lbl">{t.coverBlob ? 'Color (se usa si sacás la foto)' : 'O elegí un color'}</span>
           <div className="row gap">
             {COLORS.map((c) => (
               <button type="button" key={c} className={'swatch' + (coverColor(t.color) === c ? ' on' : '')} style={{ background: c }} onClick={() => setT({ ...t, color: c })} aria-label={`Color ${c}`} aria-pressed={coverColor(t.color) === c} />
@@ -282,6 +286,11 @@ function TripView({ id }) {
   }, [load])
   if (trip === false) return <NotFound />
   if (!trip) return null
+  return <TripBody trip={trip} stops={stops} load={load} id={id} />
+}
+
+function TripBody({ trip, stops, load, id }) {
+  const heroUrl = useBlobUrl(trip.coverBlob)
   const nDays = Math.max(datesDayCount(trip), trip.extraDays || 0, ...stops.map((s) => s.day))
   const days = Array.from({ length: nDays }, (_, i) => i + 1)
   const addDay = async () => {
@@ -294,7 +303,7 @@ function TripView({ id }) {
   }
   return (
     <main>
-      <div className="hero" style={{ background: coverColor(trip.color) }}>
+      <div className={'hero' + (heroUrl ? ' with-photo' : '')} style={{ backgroundColor: coverColor(trip.color), backgroundImage: heroUrl ? `url(${heroUrl})` : undefined }}>
         <div className="row between">
           <button className="round" onClick={() => go('/')} aria-label="Volver al inicio"><Icon name="back" /></button>
           <button className="round" onClick={() => go(`/viaje/${id}/editar`)} aria-label="Editar viaje"><Icon name="edit" /></button>
@@ -479,6 +488,31 @@ function StopForm({ id, tripId, day }) {
         {id && <button type="button" className="btn danger" onClick={remove}>Borrar parada</button>}
       </form>
     </main>
+  )
+}
+
+function CoverPicker({ blob, onChange }) {
+  const url = useBlobUrl(blob)
+  const [busy, setBusy] = useState(false)
+  const pick = async (e) => {
+    const f = e.target.files[0]
+    e.target.value = ''
+    if (!f) return
+    setBusy(true)
+    onChange(await db.shrink(f, 2000))
+    setBusy(false)
+  }
+  return (
+    <div className="cover-pick">
+      {url && <img src={url} alt="Foto de portada elegida" />}
+      <div className="cover-pick-actions">
+        <label className="btn small">
+          <Icon name="camera" size={18} /> {busy ? 'Cargando…' : url ? 'Cambiar foto' : 'Elegir de la galería'}
+          <input type="file" accept="image/*" onChange={pick} className="sr" />
+        </label>
+        {url && <button type="button" className="btn small danger" onClick={() => onChange(null)}>Quitar</button>}
+      </div>
+    </div>
   )
 }
 

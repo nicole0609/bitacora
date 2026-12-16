@@ -127,3 +127,14 @@ header.row { margin-bottom: 8px; }
 .welcome-grid li { display: flex; align-items: center; gap: 10px; padding: 14px; border-radius: 14px; font-weight: 600; font-size: 15px; }
 .welcome-btn { width: 100%; }
 .welcome-art { isolation: isolate; }
+
+.hero { background-size: cover; background-position: center; position: relative; }
+.hero.with-photo { color: #fff; }
+.hero.with-photo::before { content: ''; position: absolute; inset: 0; background: linear-gradient(rgba(0,0,0,.15), transparent 30%, transparent 45%, rgba(0,0,0,.55)); }
+.hero > * { position: relative; }
+.hero { min-height: 240px; }
+.cover-pick { display: flex; flex-direction: column; gap: 8px; }
+.cover-pick img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 14px; display: block; }
+.cover-pick-actions { display: flex; gap: 8px; }
+.cover-pick-actions .btn { border: 1px solid var(--line); cursor: pointer; }
+.cover-pick-actions .btn.danger { border-color: transparent; }
