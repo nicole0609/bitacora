@@ -1,1 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#FFFBF5"/><g transform="translate(8 18)"><rect width="48" height="28" rx="5" fill="#F8C98A"/><rect x="9.6" width="9.6" height="28" fill="#FBE7A1"/><rect x="19.2" width="9.6" height="28" fill="#F6C1C7"/><rect x="28.8" width="9.6" height="28" fill="#A9CBEA"/><path d="M38.4 0H43a5 5 0 0 1 5 5v18a5 5 0 0 1-5 5h-4.6z" fill="#A8D8B0"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs><clipPath id="g"><circle cx="232" cy="292" r="148"/></clipPath></defs>
+  <rect width="512" height="512" fill="#FFFBF5"/>
+  <g id="art" stroke="#4A4F57" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+    <circle cx="232" cy="292" r="148" fill="#CFE4F5"/>
+    <g clip-path="url(#g)" fill="#BDE2C5">
+      <path d="M96 210 C120 170 170 160 196 182 C214 198 200 222 214 240 C230 260 262 252 266 278 C270 304 236 312 222 334 C206 360 220 392 196 408 C170 424 128 392 112 360 C96 328 72 300 80 262 C84 240 88 222 96 210Z"/>
+      <path d="M268 160 C300 150 340 166 362 196 C378 220 352 236 330 232 C306 228 296 246 300 266 C304 290 330 300 352 296 C372 292 384 318 376 340 C366 366 330 380 312 368 C296 356 300 330 284 318 C266 304 248 290 252 262 C256 236 240 222 244 196 C246 178 254 166 268 160Z"/>
+    </g>
+    <circle cx="232" cy="292" r="148" fill="none"/>
+    <path d="M150 360 C 200 250, 290 220, 330 200" fill="none" stroke="#F2B880" stroke-dasharray="4 14" stroke-width="6"/>
+    <g transform="translate(362 166) rotate(45) scale(1.05)">
+      <path d="M0 -112 C13 -112 18 -94 18 -72 L18 -22 L104 26 L104 50 L18 24 L18 62 L44 82 L44 98 L0 88 L-44 98 L-44 82 L-18 62 L-18 24 L-104 50 L-104 26 L-18 -22 L-18 -72 C-18 -94 -13 -112 0 -112Z" fill="#FFFFFF"/>
+      <path d="M-8 -78 L8 -78" fill="none"/>
+    </g>
+    <g transform="translate(128 400) scale(1.45)">
+      <path d="M0 30 C-40 2 -54 -22 -42 -40 C-30 -56 -8 -52 0 -34 C8 -52 30 -56 42 -40 C54 -22 40 2 0 30Z" fill="#F6C1C7" stroke-width="2.8"/>
+    </g>
+    <path d="M86 128 l0 26 M73 141 l26 0" stroke="#F2B880" stroke-width="5"/>
+    <path d="M432 330 l0 20 M422 340 l20 0" stroke="#A9CBEA" stroke-width="5"/>
+    <circle cx="420" cy="410" r="6" fill="#FBE7A1" stroke-width="3"/>
+  </g>
+</svg>
