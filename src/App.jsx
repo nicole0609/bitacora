@@ -127,26 +127,41 @@ function Home() {
             {COLORS.map((c) => <i key={c} style={{ background: c }} />)}
           </span>
         </h1>
-        <button className="btn primary small" onClick={() => go('/viaje/nuevo')}>
-          <Icon name="plus" size={18} /> Nuevo viaje
-        </button>
+        {trips?.length > 0 && (
+          <button className="btn primary small" onClick={() => go('/viaje/nuevo')}>
+            <Icon name="plus" size={18} /> Nuevo viaje
+          </button>
+        )}
       </header>
+      {trips && trips.length === 0 && (
+        <section className="welcome">
+          <div className="welcome-art">
+            <img src="./ilustracion.svg" alt="" width="220" height="220" />
+          </div>
+          <h2 className="welcome-title">¿A dónde te llevó el último viaje?</h2>
+          <p className="welcome-text">Guardalo día por día, con fotos y recomendaciones, para recordarlo y compartirlo con tus amigos.</p>
+          <ul className="welcome-grid" aria-label="Qué podés guardar">
+            {Object.entries(TYPES).map(([k, v]) => (
+              <li key={k} style={{ background: v.tint, color: v.ink }}>
+                <Icon name={k} />
+                <span>{{ lugar: 'Lugares', traslado: 'Traslados', aloja: 'Alojamientos', comida: 'Comidas' }[k]}</span>
+              </li>
+            ))}
+          </ul>
+          <button className="btn primary big welcome-btn" onClick={() => go('/viaje/nuevo')}>
+            <Icon name="plus" size={20} /> Crear mi primer viaje
+          </button>
+        </section>
+      )}
+      <div className="stack">
+        {trips?.map((t) => <TripCard key={t.id} trip={t} />)}
+      </div>
       {ios && !standalone && (
         <p className="hint">
           Para usarla como app: tocá <strong>Compartir</strong> <Icon name="share" size={16} /> y después{' '}
           <strong>Agregar a pantalla de inicio</strong>.
         </p>
       )}
-      {trips && trips.length === 0 && (
-        <div className="empty">
-          <h2>Tu primera bitácora</h2>
-          <p>Cargá un viaje y andá sumando, día por día, por dónde anduviste, cómo llegaste, dónde dormiste y qué comiste.</p>
-          <button className="btn primary" onClick={() => go('/viaje/nuevo')}>Crear un viaje</button>
-        </div>
-      )}
-      <div className="stack">
-        {trips?.map((t) => <TripCard key={t.id} trip={t} />)}
-      </div>
     </main>
   )
 }
