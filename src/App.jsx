@@ -1,0 +1,568 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import * as db from './db.js'
+
+// ---------- Datos fijos ----------
+export const TYPES = {
+  lugar: { label: 'Lugar', tint: '#E2F0EC', ink: '#0A4F42' },
+  traslado: { label: 'Traslado', tint: '#E3ECF7', ink: '#1E4A7A' },
+  aloja: { label: 'Alojamiento', tint: '#EFE7F6', ink: '#5B2E86' },
+  comida: { label: 'Comida', tint: '#FBE9DF', ink: '#9A3412' },
+}
+const TAGS = ['Imperdible', 'Tip', 'Volvería', 'Evitar']
+const MEDIOS = ['Avión', 'Micro', 'Tren', 'Auto', 'Barco', 'Bici', 'A pie', 'Otro']
+const ALOJAS = ['Hotel', 'Hostel', 'Departamento', 'Cabaña', 'Camping', 'Casa de alguien', 'Otro']
+const COLORS = ['#2F5D50', '#3F6E8C', '#7A2E3A', '#A1461F', '#5B4B8A', '#4A5A3A']
+
+// ---------- Rutas (con # para que funcione en cualquier hosting) ----------
+function useRoute() {
+  const read = () => (location.hash.replace(/^#/, '') || '/').split('?')
+  const [r, setR] = useState(read)
+  useEffect(() => {
+    const on = () => {
+      setR(read())
+      window.scrollTo(0, 0)
+    }
+    addEventListener('hashchange', on)
+    return () => removeEventListener('hashchange', on)
+  }, [])
+  return { path: r[0], query: new URLSearchParams(r[1] || '') }
+}
+const go = (path) => (location.hash = path)
+const back = () => history.back()
+
+// ---------- Utilidades ----------
+const parseDay = (s) => (s ? new Date(s + 'T12:00:00') : null)
+const fmt = (d, o = { day: 'numeric', month: 'short' }) => d.toLocaleDateString('es-AR', o)
+function tripDates(t) {
+  const a = parseDay(t.start), b = parseDay(t.end)
+  if (!a) return ''
+  if (!b || +a === +b) return fmt(a, { day: 'numeric', month: 'long', year: 'numeric' })
+  return `${fmt(a)} al ${fmt(b, { day: 'numeric', month: 'short', year: 'numeric' })}`
+}
+function dayDate(t, n) {
+  const a = parseDay(t.start)
+  if (!a) return ''
+  a.setDate(a.getDate() + n - 1)
+  return fmt(a, { weekday: 'short', day: 'numeric', month: 'short' })
+}
+function datesDayCount(t) {
+  const a = parseDay(t.start), b = parseDay(t.end)
+  return a && b && b >= a ? Math.round((b - a) / 864e5) + 1 : 1
+}
+const stars = (r) => '★★★★★'.slice(0, r || 0) + '☆☆☆☆☆'.slice(0, 5 - (r || 0))
+function stopSubtitle(s) {
+  const bits = []
+  if (s.type === 'traslado') {
+    if (s.medio) bits.push(s.medio)
+    if (s.desde || s.hasta) bits.push([s.desde, s.hasta].filter(Boolean).join(' a '))
+    if (s.duracion) bits.push(s.duracion)
+  }
+  if (s.type === 'aloja') {
+    if (s.alojaTipo) bits.push(s.alojaTipo)
+    if (s.noches) bits.push(`${s.noches} ${+s.noches === 1 ? 'noche' : 'noches'}`)
+  }
+  if (s.type === 'comida' && s.pedido) bits.push(s.pedido)
+  if (s.hora) bits.push(s.hora)
+  return bits.join(' · ')
+}
+
+function useBlobUrl(blob) {
+  const url = useMemo(() => (blob ? URL.createObjectURL(blob) : null), [blob])
+  useEffect(() => () => url && URL.revokeObjectURL(url), [url])
+  return url
+}
+
+// ---------- Íconos ----------
+const P = {
+  lugar: <><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z" /><circle cx="12" cy="10" r="2.5" /></>,
+  traslado: <path d="M3 12l18-8-6 18-3-7z" />,
+  aloja: <><path d="M3 19V6M3 14h18v5M21 14v-2a3 3 0 0 0-3-3h-7v5" /><circle cx="7" cy="11" r="1.6" /></>,
+  comida: <path d="M7 3v18M4 3v5a3 3 0 0 0 6 0V3M17 21V3c-2 0-3 2-3 6s1 4 3 4" />,
+  back: <path d="M15 5l-7 7 7 7" />,
+  plus: <path d="M12 5v14M5 12h14" />,
+  edit: <path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4" />,
+  up: <path d="M6 15l6-6 6 6" />,
+  down: <path d="M6 9l6 6 6-6" />,
+  camera: <><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></>,
+  x: <path d="M6 6l12 12M18 6L6 18" />,
+  share: <path d="M12 3v12M7 8l5-5 5 5M5 14v6h14v-6" />,
+}
+const Icon = ({ name, size = 22 }) => (
+  <svg className="ic" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">{P[name]}</svg>
+)
+
+// ---------- App ----------
+export default function App() {
+  const { path, query } = useRoute()
+  useEffect(() => {
+    db.askPersistentStorage()
+  }, [])
+  let m
+  if ((m = path.match(/^\/viaje\/nuevo$/))) return <TripForm />
+  if ((m = path.match(/^\/viaje\/([^/]+)\/editar$/))) return <TripForm id={m[1]} />
+  if ((m = path.match(/^\/viaje\/([^/]+)\/parada\/nueva$/))) return <StopForm tripId={m[1]} day={+query.get('dia') || 1} />
+  if ((m = path.match(/^\/viaje\/([^/]+)$/))) return <TripView id={m[1]} />
+  if ((m = path.match(/^\/parada\/([^/]+)\/editar$/))) return <StopForm id={m[1]} />
+  if ((m = path.match(/^\/parada\/([^/]+)$/))) return <StopView id={m[1]} />
+  return <Home />
+}
+
+// ---------- Inicio ----------
+function Home() {
+  const [trips, setTrips] = useState(null)
+  useEffect(() => {
+    db.listTrips().then(setTrips)
+  }, [])
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent)
+  return (
+    <main className="page">
+      <header className="row between">
+        <h1 className="brand">Bitácora</h1>
+        <button className="btn primary small" onClick={() => go('/viaje/nuevo')}>
+          <Icon name="plus" size={18} /> Nuevo viaje
+        </button>
+      </header>
+      {ios && !standalone && (
+        <p className="hint">
+          Para usarla como app: tocá <strong>Compartir</strong> <Icon name="share" size={16} /> y después{' '}
+          <strong>Agregar a pantalla de inicio</strong>.
+        </p>
+      )}
+      {trips && trips.length === 0 && (
+        <div className="empty">
+          <h2>Tu primera bitácora</h2>
+          <p>Cargá un viaje y andá sumando, día por día, por dónde anduviste, cómo llegaste, dónde dormiste y qué comiste.</p>
+          <button className="btn primary" onClick={() => go('/viaje/nuevo')}>Crear un viaje</button>
+        </div>
+      )}
+      <div className="stack">
+        {trips?.map((t) => <TripCard key={t.id} trip={t} />)}
+      </div>
+    </main>
+  )
+}
+
+function TripCard({ trip }) {
+  const [info, setInfo] = useState({ count: 0, photo: null })
+  useEffect(() => {
+    db.listStops(trip.id).then(async (stops) => {
+      setInfo({ count: stops.length, photo: await db.firstPhoto(stops.map((s) => s.id)) })
+    })
+  }, [trip.id])
+  const url = useBlobUrl(info.photo?.blob)
+  return (
+    <button className="card trip-card" onClick={() => go(`/viaje/${trip.id}`)}>
+      <div className="cover" style={{ background: trip.color, backgroundImage: url ? `url(${url})` : undefined }}>
+        <span className="cover-title">{trip.title}</span>
+        {trip.dest && <span className="cover-sub">{trip.dest}</span>}
+      </div>
+      <div className="card-body">
+        <span className="muted">
+          {[tripDates(trip), `${info.count} ${info.count === 1 ? 'parada' : 'paradas'}`].filter(Boolean).join(' · ')}
+        </span>
+        {trip.companions?.length > 0 && <span className="muted">Con {joinNames(trip.companions)}</span>}
+      </div>
+    </button>
+  )
+}
+const joinNames = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' y ' + a.at(-1))
+
+// ---------- Crear / editar viaje ----------
+function TripForm({ id }) {
+  const [t, setT] = useState(id ? null : { title: '', dest: '', start: '', end: '', companions: [], visibility: 'privado', color: COLORS[0] })
+  const [name, setName] = useState('')
+  useEffect(() => {
+    if (id) db.getTrip(id).then(setT)
+  }, [id])
+  if (!t) return null
+  const set = (k) => (e) => setT({ ...t, [k]: e.target.value })
+  const addName = () => {
+    const n = name.trim()
+    if (n && !t.companions.includes(n)) setT({ ...t, companions: [...t.companions, n] })
+    setName('')
+  }
+  const save = async (e) => {
+    e.preventDefault()
+    const saved = await db.saveTrip({ ...t, id: t.id || db.newId(), title: t.title.trim() || 'Viaje sin nombre' })
+    if (id) back()
+    else location.replace(`#/viaje/${saved.id}`)
+  }
+  const remove = async () => {
+    if (!confirm('¿Borrar este viaje con todas sus paradas y fotos? No se puede deshacer.')) return
+    await db.deleteTrip(t.id)
+    location.replace('#/')
+  }
+  return (
+    <main className="page">
+      <TopBar title={id ? 'Editar viaje' : 'Nuevo viaje'} />
+      <form className="stack" onSubmit={save}>
+        <Field label="Título" id="title">
+          <input id="title" className="in" value={t.title} onChange={set('title')} placeholder="Ej: Escapada a Mendoza" required />
+        </Field>
+        <Field label="Destino" id="dest">
+          <input id="dest" className="in" value={t.dest} onChange={set('dest')} placeholder="Ciudad, provincia o país" />
+        </Field>
+        <div className="grid2">
+          <Field label="Desde" id="start">
+            <input id="start" type="date" className="in" value={t.start} onChange={set('start')} />
+          </Field>
+          <Field label="Hasta" id="end">
+            <input id="end" type="date" className="in" value={t.end} min={t.start} onChange={set('end')} />
+          </Field>
+        </div>
+        <div>
+          <label className="lbl" htmlFor="comp">Estuve con…</label>
+          <div className="chips">
+            {t.companions.map((c) => (
+              <button type="button" key={c} className="chip on" onClick={() => setT({ ...t, companions: t.companions.filter((x) => x !== c) })} aria-label={`Quitar a ${c}`}>
+                {c} <Icon name="x" size={14} />
+              </button>
+            ))}
+          </div>
+          <div className="row gap">
+            <input id="comp" className="in" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addName())} placeholder="Nombre" />
+            <button type="button" className="btn dark" onClick={addName}>Agregar</button>
+          </div>
+          <p className="note">Cuando sumemos cuentas, cada persona va a poder aceptar la etiqueta y cargar cosas en el viaje.</p>
+        </div>
+        <div>
+          <span className="lbl">Quién lo ve</span>
+          <Segmented value={t.visibility} onChange={(v) => setT({ ...t, visibility: v })} options={[['publico', 'Público'], ['privado', 'Privado']]} />
+          <p className="note">Por ahora todo queda solo en tu celular; esto se aplica cuando se pueda compartir.</p>
+        </div>
+        <div>
+          <span className="lbl">Color de portada</span>
+          <div className="row gap">
+            {COLORS.map((c) => (
+              <button type="button" key={c} className={'swatch' + (t.color === c ? ' on' : '')} style={{ background: c }} onClick={() => setT({ ...t, color: c })} aria-label={`Color ${c}`} aria-pressed={t.color === c} />
+            ))}
+          </div>
+        </div>
+        <button className="btn primary big" type="submit">{id ? 'Guardar cambios' : 'Crear viaje'}</button>
+        {id && <button type="button" className="btn danger" onClick={remove}>Borrar viaje</button>}
+      </form>
+    </main>
+  )
+}
+
+// ---------- Ver viaje ----------
+function TripView({ id }) {
+  const [trip, setTrip] = useState(null)
+  const [stops, setStops] = useState([])
+  const load = useCallback(async () => {
+    setTrip((await db.getTrip(id)) || false)
+    setStops(await db.listStops(id))
+  }, [id])
+  useEffect(() => {
+    load()
+  }, [load])
+  if (trip === false) return <NotFound />
+  if (!trip) return null
+  const nDays = Math.max(datesDayCount(trip), trip.extraDays || 0, ...stops.map((s) => s.day))
+  const days = Array.from({ length: nDays }, (_, i) => i + 1)
+  const addDay = async () => {
+    await db.saveTrip({ ...trip, extraDays: nDays + 1 })
+    load()
+  }
+  const move = async (s, dir, dayStops) => {
+    await db.moveStop(s, dir, dayStops)
+    load()
+  }
+  return (
+    <main>
+      <div className="hero" style={{ background: trip.color }}>
+        <div className="row between">
+          <button className="round" onClick={() => go('/')} aria-label="Volver al inicio"><Icon name="back" /></button>
+          <button className="round" onClick={() => go(`/viaje/${id}/editar`)} aria-label="Editar viaje"><Icon name="edit" /></button>
+        </div>
+        <div>
+          <h1 className="hero-title">{trip.title}</h1>
+          <p className="hero-sub">{[trip.dest, tripDates(trip)].filter(Boolean).join(' · ')}</p>
+        </div>
+      </div>
+      <div className="page stack">
+        <div className="chips">
+          {trip.companions?.length > 0 && <span className="chip">Con {joinNames(trip.companions)}</span>}
+          <span className="chip">{trip.visibility === 'publico' ? 'Público' : 'Privado'}</span>
+        </div>
+        {days.map((n) => {
+          const dayStops = stops.filter((s) => s.day === n)
+          return (
+            <section key={n} className="day">
+              <h2 className="day-title">
+                Día {n}
+                {trip.start && <span className="muted"> · {dayDate(trip, n)}</span>}
+              </h2>
+              {dayStops.map((s, i) => (
+                <StopRow key={s.id} stop={s} first={i === 0} last={i === dayStops.length - 1} onMove={(dir) => move(s, dir, dayStops)} />
+              ))}
+              <button className="btn dashed" onClick={() => go(`/viaje/${id}/parada/nueva?dia=${n}`)}>+ Agregar parada</button>
+            </section>
+          )
+        })}
+        <button className="btn ghost" onClick={addDay}>+ Agregar otro día</button>
+      </div>
+    </main>
+  )
+}
+
+function StopRow({ stop, first, last, onMove }) {
+  const [photo, setPhoto] = useState(null)
+  useEffect(() => {
+    db.listPhotos(stop.id).then((p) => setPhoto(p[0] || null))
+  }, [stop.id])
+  const url = useBlobUrl(photo?.blob)
+  const T = TYPES[stop.type]
+  const sub = stopSubtitle(stop)
+  return (
+    <div className="stop-row">
+      <button className="stop-main" onClick={() => go(`/parada/${stop.id}`)}>
+        <span className="type-ic" style={{ background: T.tint, color: T.ink }}><Icon name={stop.type} /></span>
+        <span className="stop-text">
+          <span className="stop-name">{stop.name || T.label}</span>
+          <span className="muted small">{[T.label, sub].filter(Boolean).join(' · ')}</span>
+          {stop.rating > 0 && <span className="stars small">{stars(stop.rating)}</span>}
+        </span>
+        {url && <img className="thumb" src={url} alt="" />}
+      </button>
+      <span className="reorder">
+        <button className="mini" disabled={first} onClick={() => onMove(-1)} aria-label="Subir"><Icon name="up" size={18} /></button>
+        <button className="mini" disabled={last} onClick={() => onMove(1)} aria-label="Bajar"><Icon name="down" size={18} /></button>
+      </span>
+    </div>
+  )
+}
+
+// ---------- Crear / editar parada ----------
+function StopForm({ id, tripId, day }) {
+  const [s, setS] = useState(id ? null : { type: 'lugar', name: '', hora: '', note: '', rating: 0, tags: [], tripId, day })
+  const [photos, setPhotos] = useState([]) // guardadas
+  const [pending, setPending] = useState([]) // nuevas, sin guardar
+  const [removed, setRemoved] = useState([])
+  const [saving, setSaving] = useState(false)
+  useEffect(() => {
+    if (id) {
+      db.getStop(id).then(setS)
+      db.listPhotos(id).then(setPhotos)
+    }
+  }, [id])
+  if (!s) return null
+  const set = (k) => (e) => setS({ ...s, [k]: e.target.value })
+  const toggleTag = (g) => setS({ ...s, tags: s.tags.includes(g) ? s.tags.filter((x) => x !== g) : [...s.tags, g] })
+  const pick = (e) => {
+    setPending([...pending, ...[...e.target.files].map((f) => ({ key: db.newId(), file: f }))])
+    e.target.value = ''
+  }
+  const save = async (e) => {
+    e.preventDefault()
+    setSaving(true)
+    let order = s.order
+    if (order == null) {
+      const same = (await db.listStops(s.tripId)).filter((x) => x.day === s.day)
+      order = same.length ? Math.max(...same.map((x) => x.order)) + 1 : 0
+    }
+    const saved = await db.saveStop({ ...s, id: s.id || db.newId(), order, name: s.name.trim() })
+    for (const p of removed) await db.deletePhoto(p)
+    for (const p of pending) await db.addPhoto(saved.id, p.file)
+    if (id) back()
+    else location.replace(`#/viaje/${s.tripId}`)
+  }
+  const remove = async () => {
+    if (!confirm('¿Borrar esta parada y sus fotos?')) return
+    await db.deleteStop(s.id)
+    location.replace(`#/viaje/${s.tripId}`)
+  }
+  const T = s.type
+  return (
+    <main className="page">
+      <TopBar title={id ? 'Editar parada' : `Nueva parada · Día ${s.day}`} />
+      <form className="stack" onSubmit={save}>
+        <div>
+          <span className="lbl">Tipo</span>
+          <div className="grid4">
+            {Object.entries(TYPES).map(([k, v]) => (
+              <button type="button" key={k} className={'type-btn' + (T === k ? ' on' : '')} style={T === k ? { background: v.tint, color: v.ink, borderColor: v.ink } : undefined} onClick={() => setS({ ...s, type: k })} aria-pressed={T === k}>
+                <Icon name={k} />
+                <span>{v.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+        <Field label={{ lugar: '¿Qué lugar?', traslado: 'Nombre del trayecto (opcional)', aloja: '¿Dónde te quedaste?', comida: '¿Dónde comiste?' }[T]} id="name">
+          <input id="name" className="in" value={s.name} onChange={set('name')} placeholder={{ lugar: 'Ej: Cerro Campanario', traslado: 'Ej: Vuelo a Bariloche', aloja: 'Ej: Cabaña en el lago', comida: 'Ej: Cervecería del centro' }[T]} />
+        </Field>
+        {T === 'traslado' && (
+          <>
+            <Field label="Medio" id="medio">
+              <select id="medio" className="in" value={s.medio || ''} onChange={set('medio')}>
+                <option value="">Elegí uno</option>
+                {MEDIOS.map((x) => <option key={x}>{x}</option>)}
+              </select>
+            </Field>
+            <div className="grid2">
+              <Field label="Desde" id="desde"><input id="desde" className="in" value={s.desde || ''} onChange={set('desde')} /></Field>
+              <Field label="Hasta" id="hasta"><input id="hasta" className="in" value={s.hasta || ''} onChange={set('hasta')} /></Field>
+            </div>
+            <Field label="Duración" id="dur"><input id="dur" className="in" value={s.duracion || ''} onChange={set('duracion')} placeholder="Ej: 2 h" /></Field>
+          </>
+        )}
+        {T === 'aloja' && (
+          <div className="grid2">
+            <Field label="Tipo" id="atipo">
+              <select id="atipo" className="in" value={s.alojaTipo || ''} onChange={set('alojaTipo')}>
+                <option value="">Elegí uno</option>
+                {ALOJAS.map((x) => <option key={x}>{x}</option>)}
+              </select>
+            </Field>
+            <Field label="Noches" id="noches"><input id="noches" type="number" min="1" inputMode="numeric" className="in" value={s.noches || ''} onChange={set('noches')} /></Field>
+          </div>
+        )}
+        {T === 'comida' && (
+          <Field label="¿Qué pediste?" id="pedido"><input id="pedido" className="in" value={s.pedido || ''} onChange={set('pedido')} /></Field>
+        )}
+        <Field label="Hora (opcional)" id="hora"><input id="hora" type="time" className="in" value={s.hora || ''} onChange={set('hora')} /></Field>
+        <div>
+          <span className="lbl">Fotos</span>
+          <div className="photo-grid">
+            {photos.filter((p) => !removed.includes(p.id)).map((p) => <PhotoThumb key={p.id} blob={p.blob} onRemove={() => setRemoved([...removed, p.id])} />)}
+            {pending.map((p) => <PhotoThumb key={p.key} blob={p.file} onRemove={() => setPending(pending.filter((x) => x.key !== p.key))} />)}
+            <label className="add-photo">
+              <Icon name="camera" />
+              <span>Agregar</span>
+              <input type="file" accept="image/*" multiple onChange={pick} className="sr" />
+            </label>
+          </div>
+        </div>
+        <div>
+          <span className="lbl" id="rating-lbl">Tu recomendación</span>
+          <div className="row" role="radiogroup" aria-labelledby="rating-lbl">
+            {[1, 2, 3, 4, 5].map((n) => (
+              <button type="button" key={n} role="radio" aria-checked={s.rating === n} aria-label={`${n} de 5`} className="star-btn" onClick={() => setS({ ...s, rating: s.rating === n ? 0 : n })}>
+                {n <= s.rating ? '★' : '☆'}
+              </button>
+            ))}
+          </div>
+        </div>
+        <Field label="Contá qué te pareció" id="note">
+          <textarea id="note" className="in area" value={s.note} onChange={set('note')} placeholder="Consejos, qué harías distinto, si vale la pena… Si querés, mencioná precios acá." />
+        </Field>
+        <div className="chips">
+          {TAGS.map((g) => (
+            <button type="button" key={g} className={'chip' + (s.tags.includes(g) ? ' on' : '')} onClick={() => toggleTag(g)} aria-pressed={s.tags.includes(g)}>{g}</button>
+          ))}
+        </div>
+        <button className="btn primary big" type="submit" disabled={saving}>{saving ? 'Guardando…' : 'Guardar parada'}</button>
+        {id && <button type="button" className="btn danger" onClick={remove}>Borrar parada</button>}
+      </form>
+    </main>
+  )
+}
+
+function PhotoThumb({ blob, onRemove }) {
+  const url = useBlobUrl(blob)
+  return (
+    <div className="photo">
+      {url && <img src={url} alt="" />}
+      <button type="button" className="photo-x" onClick={onRemove} aria-label="Quitar foto"><Icon name="x" size={16} /></button>
+    </div>
+  )
+}
+
+// ---------- Ver parada ----------
+function StopView({ id }) {
+  const [s, setS] = useState(null)
+  const [trip, setTrip] = useState(null)
+  const [photos, setPhotos] = useState([])
+  const [big, setBig] = useState(null)
+  useEffect(() => {
+    db.getStop(id).then(async (x) => {
+      setS(x || false)
+      if (x) setTrip(await db.getTrip(x.tripId))
+    })
+    db.listPhotos(id).then(setPhotos)
+  }, [id])
+  if (s === false) return <NotFound />
+  if (!s || !trip) return null
+  const T = TYPES[s.type]
+  const q = encodeURIComponent([s.name, trip.dest].filter(Boolean).join(', '))
+  return (
+    <main className="page stack">
+      <div className="row between">
+        <button className="link-back" onClick={() => go(`/viaje/${trip.id}`)}><Icon name="back" /> {trip.title}</button>
+        <button className="round light" onClick={() => go(`/parada/${id}/editar`)} aria-label="Editar parada"><Icon name="edit" /></button>
+      </div>
+      <span className="chip self-start" style={{ background: T.tint, color: T.ink }}>{T.label} · Día {s.day}</span>
+      <div>
+        <h1 className="title">{s.name || T.label}</h1>
+        {stopSubtitle(s) && <p className="muted">{stopSubtitle(s)}</p>}
+      </div>
+      {photos.length > 0 && (
+        <div className="gallery">
+          {photos.map((p) => <GalleryImg key={p.id} blob={p.blob} onOpen={setBig} />)}
+        </div>
+      )}
+      {(s.rating > 0 || s.note || s.tags.length > 0) && (
+        <div className="card pad stack-s">
+          <div className="row between">
+            <strong>Recomendación</strong>
+            {s.rating > 0 && <span className="stars">{stars(s.rating)}</span>}
+          </div>
+          {s.note && <p className="body">{s.note}</p>}
+          {s.tags.length > 0 && <div className="chips">{s.tags.map((g) => <span key={g} className="chip tag">{g}</span>)}</div>}
+        </div>
+      )}
+      {s.name && s.type !== 'traslado' && (
+        <a className="btn primary" href={`https://maps.apple.com/?q=${q}`} target="_blank" rel="noreferrer">Abrir en Mapas</a>
+      )}
+      {big && (
+        <button className="lightbox" onClick={() => setBig(null)} aria-label="Cerrar foto">
+          <img src={big} alt="" />
+        </button>
+      )}
+    </main>
+  )
+}
+function GalleryImg({ blob, onOpen }) {
+  const url = useBlobUrl(blob)
+  return (
+    <button className="g-item" onClick={() => onOpen(url)} aria-label="Ver foto grande">
+      {url && <img src={url} alt="" />}
+    </button>
+  )
+}
+
+// ---------- Piezas comunes ----------
+function TopBar({ title }) {
+  return (
+    <header className="topbar">
+      <button className="round light" onClick={back} aria-label="Volver"><Icon name="back" /></button>
+      <h1 className="title small">{title}</h1>
+    </header>
+  )
+}
+function Field({ label, id, children }) {
+  return (
+    <div>
+      <label className="lbl" htmlFor={id}>{label}</label>
+      {children}
+    </div>
+  )
+}
+function Segmented({ value, onChange, options }) {
+  return (
+    <div className="seg" role="group">
+      {options.map(([v, l]) => (
+        <button type="button" key={v} className={value === v ? 'on' : ''} onClick={() => onChange(v)} aria-pressed={value === v}>{l}</button>
+      ))}
+    </div>
+  )
+}
+function NotFound() {
+  return (
+    <main className="page stack">
+      <p>No encontramos eso. Puede que se haya borrado.</p>
+      <button className="btn primary" onClick={() => go('/')}>Ir al inicio</button>
+    </main>
+  )
+}
